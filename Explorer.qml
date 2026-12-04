@@ -2692,8 +2692,8 @@ Item {
                 SettingRow {
                   explorer: root
                   visible: root.fido2Installed && root.fido2Enabled
-                  label: root.tr("Lock when the key is removed")
-                  help: root.tr("Removing the security key locks the screen.")
+                  label: root.tr("Lock when no key is left")
+                  help: root.tr("Locks the screen once the last security key is unplugged. While another key is still in, nothing happens.")
                   options: root.onOffOptions
                   current: root.lockOnKeyRemoval ? "on" : "off"
                   onPicked: function(id) { root.setLockOnKeyRemoval(id === "on") }
@@ -3726,7 +3726,8 @@ Item {
                         Image {
                           id: editorLockPreview
                           anchors.fill: parent; anchors.margins: 1
-                          source: "file://" + Quickshell.env("HOME") + "/.local/state/omarchy/lock-explorer-boot-previews/custom-" + root.bootEditing + "-lock-" + root.bootCurrentTheme + ".png?v=" + root.bootPreviewsVersion
+                          // No design open: no file to ask for (#95)
+                          source: root.bootEditing.length === 0 ? "" : "file://" + Quickshell.env("HOME") + "/.local/state/omarchy/lock-explorer-boot-previews/custom-" + root.bootEditing + "-lock-" + root.bootCurrentTheme + ".png?v=" + root.bootPreviewsVersion
                           fillMode: Image.PreserveAspectCrop
                           asynchronous: true
                           cache: false
@@ -3787,7 +3788,7 @@ Item {
                         Image {
                           id: editorBootPreview
                           anchors.fill: parent; anchors.margins: 1
-                          source: root.bootCardPreview("custom:" + root.bootEditing)
+                          source: root.bootEditing.length === 0 ? "" : root.bootCardPreview("custom:" + root.bootEditing)
                           fillMode: Image.PreserveAspectCrop
                           asynchronous: true
                           cache: false
