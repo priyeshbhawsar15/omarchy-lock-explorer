@@ -296,8 +296,10 @@ omarchy-shell lock ownerMessage
 omarchy-shell lock setOwnerMessage "If found, call +45 ..."   # empty clears it
 ```
 
-With more than one monitor you can pick which one shows the sign-in with `setInputMonitor`.
-The others get a clock only screen (typing still works there).
+With more than one monitor you can pick which one shows the sign-in, under Settings > Password
+field on in the explorer or with `setInputMonitor`. The others get a clock only screen (typing
+still works there). `omarchy-shell lock preview` shows the same layout on every monitor, and an
+unlock clip plays on the focused monitor while the others stay black until it ends.
 
 The unlock is instant unless you ask for an animation. Settings in the explorer (`U`) turns one
 on, and `setUnlockDuration` sets its length. With one on, the lock screen animates away rather than blinking out: the design fades into the plain wallpaper and the desktop is behind it on the
@@ -501,6 +503,11 @@ shows up on its own.
 The boot screen fails safe: a broken theme drops Plymouth to its plain text prompt, and the
 boot itself is never touched.
 
+Omarchy 4.6 and later draw the disk passphrase prompt with their own boot splash
+(`omarchy-splash`) instead of Plymouth, so a boot screen chosen here does not show there. The
+Boot screen page says so when that is the case, and `omarchy-shell lock boot` adds "not shown".
+Applying Stock still takes back what an earlier version applied.
+
 The screen that asks for your disk passphrase at first boot is Plymouth, not the shell, so it
 normally stays the stock Omarchy one no matter which design you pick. Designs with a boot twin
 under `plymouth/` -- Terminal and Rain so far -- can style it too. Press `B` in the explorer (or
@@ -659,20 +666,22 @@ bash ~/.config/omarchy/plugins/io.github.sirjul1337.lock-explorer/extras/remove.
 
 Use this rather than `omarchy plugin remove` on its own. A boot screen you applied lives outside
 the plugin's folder (an addon on the EFI partition, a Plymouth theme, a small systemd drop-in and
-the Limine colors), and once the plugin is gone nothing is left that can take it back out. The
-script first restores the stock boot screen (one password prompt), then removes the launcher,
-the Omarchy menu entry, the bar icon, the security-key PAM file if `extras/setup-fido2.sh` wrote
-one, and the plugin's saved previews and snapshots. Then it runs
+the Limine colors), and once the plugin is gone nothing is left that can take it back out.
 
-```sh
-omarchy plugin remove --yes io.github.sirjul1337.lock-explorer
-omarchy plugin enable omarchy.lock
-```
+The script first switches Omarchy's own lock screen back on (`omarchy plugin enable
+omarchy.lock`, which takes this plugin's place) and checks that the built-in one is what answers
+`omarchy-shell lock`. If it does not, the plugin's lock is switched back on and nothing is
+removed. Then it restores the stock boot screen (one password prompt), removes the launcher, the
+Omarchy menu entry, the bar icon, the security-key PAM file if `extras/setup-fido2.sh` wrote
+one, and the plugin's saved previews and snapshots, and last runs `omarchy plugin remove --yes
+io.github.sirjul1337.lock-explorer`. If a step fails after the switch, the plugin stays installed
+but switched off, the built-in lock keeps working, and running the script again finishes the job.
 
-The second line matters. Omarchy switches its own lock screen off while this plugin is enabled,
-and after disabling or removing the plugin it can leave it off -- it says "Restored omarchy.lock"
-and still nothing answers `omarchy-shell lock`, so nothing locks the screen. `omarchy plugin
-enable omarchy.lock` brings the built-in one back; the same goes for `omarchy plugin disable`.
+The switch comes first on purpose. Omarchy turns its own lock screen off while this plugin is
+enabled, and on some configurations removing or disabling the plugin leaves it off -- it says
+"Restored omarchy.lock" and still nothing answers `omarchy-shell lock`, so nothing locks the
+screen. `omarchy plugin enable omarchy.lock` brings the built-in one back; the same goes for
+`omarchy plugin disable`.
 
 Already removed it with `omarchy plugin remove` and the boot screen is still there? Move the
 backup described below out of the plugins folder, install the plugin again and run the script
