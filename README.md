@@ -48,6 +48,19 @@ positions and sizes, respecting portrait orientation and scaling; group order
 does not reverse physical placement. If a companion disconnects, the remaining
 output displays the complete video. Set `[]` to disable spanning. This changes
 cropping only; the selected lock video and its rotation remain unchanged.
+Still wallpapers span the same way.
+
+### Desktop video on the lock (personal fork)
+
+When Omarchy's background is a video played by OWE, the real lock shows
+OWE's lock feed (`Owe.LockFeed` from the `owe-lockfeed` package): the
+desktop's own decode, spanned with `wallpaperSpanGroups` exactly as the
+desktop spans it. Until the first frame arrives, and whenever the feed stops,
+the lock shows a poster frame of the video (`lock-poster.sh`, cached in
+`~/.cache/lock-explorer/poster`). Designs and Explorer previews draw the
+poster as their still and never connect to the feed. Without `owe-lockfeed`
+the poster stays. Unlocking restores nothing: OWE returns to desktop
+playback on its own.
 
 Lock screens for Omarchy 4, an explorer to preview and switch between them, and a designer to
 build your own. Unlock with your password, a FIDO2 security key, a fingerprint or your face.

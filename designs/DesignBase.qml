@@ -104,6 +104,9 @@ Item {
   // goes false while the screen is blanked so nothing decodes into a dark panel.
   property string videoPath: ""
   property bool videoPlaying: true
+  // The real lock surface with a video background: Wallpaper shows OWE's
+  // lock feed (SpanFeed.qml) over the video's poster. Previews leave it off.
+  property bool feedLive: false
 
   // False while the display is blanked. Anything that animates should stop
   // then rather than paint into a dark panel -- effects, canvases, loops.

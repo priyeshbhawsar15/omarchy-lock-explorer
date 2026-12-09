@@ -4053,8 +4053,8 @@ echo "$out"
         sessionLockStabilizeTimer.stop()
         pendingSessionLockTimer.stop()
         root.resetAuthenticationState()
+        // OWE returns from its lock feed to desktop playback by itself.
         root.runWake()
-        Quickshell.execDetached(["wallpaper-controller", "restore"])
       }
     }
 
@@ -4112,6 +4112,7 @@ echo "$out"
             root.powerPhase, lockSurface.screen ? lockSurface.screen.name : "", root.lockRequested) < 1
           screenName: lockSurface.screen ? lockSurface.screen.name : ""
           wallpaperSpanGroups: root.wallpaperSpanGroups
+          feedLive: root.locked && root.backgroundVideoPath.length > 0
           screenAwake: !root.screenBlanked
           unlockPlayback: root.unlockPlayback && root.showsInput(lockSurface.screen)
           clipSpeed: root.clipSpeed

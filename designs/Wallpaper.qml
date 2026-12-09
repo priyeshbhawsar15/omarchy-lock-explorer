@@ -1,7 +1,9 @@
 import QtQuick
 import QtQuick.Effects
+import Quickshell
 import qs.Commons
 import qs.Commons as Commons
+import "../WallpaperSpan.js" as WallpaperSpan
 
 Item {
   id: wall
@@ -34,6 +36,19 @@ Item {
   readonly property bool showing: videoLoader.item ? videoLoader.item.showing : false
   onVideoUrlChanged: failed = false
 
+  // This surface's part of the picture when its screen is in a span group
+  // (lock.wallpaperSpanGroups): the still and the lock feed are laid out
+  // over the whole group and cropped to this screen. Previews have no
+  // screen name and show the whole picture.
+  readonly property string screenName: lock && lock.screenName ? String(lock.screenName) : ""
+  readonly property var viewport: WallpaperSpan.viewport(screenName,
+    screenName.length > 0 ? Quickshell.screens.map(function(s) {
+      return { name: s.name, x: s.x, y: s.y, width: s.width, height: s.height }
+    }) : [], lock ? lock.wallpaperSpanGroups : [])
+  // OWE's lock feed: the real lock with a video background, while mapped.
+  readonly property bool feedOn: WallpaperSpan.feedActive(lock) && mapped
+  property bool feedFailed: false
+
   Rectangle {
     anchors.fill: parent
     color: Commons.Color.background
@@ -48,11 +63,15 @@ Item {
   Item {
     id: stack
     anchors.fill: parent
+    clip: true
     visible: wall.shownBlur <= 0 && !wall.showing
 
     Image {
       id: held
-      anchors.fill: parent
+      width: parent.width * wall.viewport.width
+      height: parent.height * wall.viewport.height
+      x: parent.width * wall.viewport.x
+      y: parent.height * wall.viewport.y
       source: wall.heldUrl
       fillMode: Image.PreserveAspectCrop
       asynchronous: true
@@ -63,7 +82,10 @@ Item {
 
     Image {
       id: image
-      anchors.fill: parent
+      width: parent.width * wall.viewport.width
+      height: parent.height * wall.viewport.height
+      x: parent.width * wall.viewport.x
+      y: parent.height * wall.viewport.y
       source: (wall.lock && wall.lock.loadBackground) ? wall.lock.fileUrl(wall.lock.backgroundPath) : ""
       fillMode: Image.PreserveAspectCrop
       asynchronous: true
@@ -120,10 +142,26 @@ Item {
     function onPlaybackFailed() { wall.failed = true }
   }
 
+  // OWE's lock feed over the still: the poster shows until the first frame
+  // arrives and whenever the feed stops. Loaded by URL, so designs still
+  // build without the Owe.LockFeed module (owe-lockfeed).
+  Loader {
+    id: feedLoader
+    anchors.fill: parent
+    active: wall.feedOn && !wall.feedFailed
+    source: Qt.resolvedUrl("SpanFeed.qml")
+    onLoaded: {
+      item.lock = Qt.binding(function() { return wall.lock })
+      item.viewport = Qt.binding(function() { return wall.viewport })
+      item.active = Qt.binding(function() { return wall.feedOn })
+    }
+    onStatusChanged: if (status === Loader.Error) wall.feedFailed = true
+  }
+
   Rectangle {
     anchors.fill: parent
     color: "black"
-    visible: wall.showing
+    visible: wall.showing || feedLoader.status === Loader.Ready
     opacity: wall.shownDim
   }
 

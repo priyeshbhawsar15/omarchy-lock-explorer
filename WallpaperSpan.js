@@ -33,4 +33,10 @@ function isVideo(path) {
   return VIDEO_EXTENSIONS.indexOf(text.slice(dot + 1).toLowerCase()) >= 0
 }
 
-if (typeof module !== "undefined") module.exports = { viewport: viewport, isVideo: isVideo }
+// Whether a lock surface shows OWE's lock feed: only the real lock with a
+// video background (feedLive), and not while its screen is blanked or off.
+function feedActive(lock) {
+  return !!(lock && lock.feedLive && lock.videoPlaying !== false)
+}
+
+if (typeof module !== "undefined") module.exports = { viewport: viewport, isVideo: isVideo, feedActive: feedActive }

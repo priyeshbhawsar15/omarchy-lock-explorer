@@ -45,6 +45,7 @@ Item {
   property string passwordText: ""
   property string videoPath: ""
   property bool videoPlaying: true
+  property bool feedLive: false
   // False while the display is blanked. Designs stop animating then: the
   // panel is off, and a laptop should not spend its battery on a picture
   // nobody can see.
@@ -165,6 +166,7 @@ Item {
     it.passwordText = Qt.binding(function() { return host.passwordText })
     if (it.videoPath !== undefined) it.videoPath = Qt.binding(function() { return host.videoPath })
     if (it.videoPlaying !== undefined) it.videoPlaying = Qt.binding(function() { return host.videoPlaying })
+    if (it.feedLive !== undefined) it.feedLive = Qt.binding(function() { return host.feedLive })
     if (it.screenAwake !== undefined) it.screenAwake = Qt.binding(function() { return host.screenAwake })
     if (it.unlockPlayback !== undefined) it.unlockPlayback = Qt.binding(function() { return host.unlockPlayback })
     if (it.clipSpeed !== undefined) it.clipSpeed = Qt.binding(function() { return host.clipSpeed })
