@@ -10,6 +10,7 @@ import "DisplayPower.js" as DisplayPower
 import "Bridge.js" as Bridge
 import "designs/Strings.js" as Strings
 import "designs/Bounded.js" as Bounded
+import "WallpaperSpan.js" as WallpaperSpan
 import "designs" as Parts
 
 Item {
@@ -3157,6 +3158,10 @@ echo "$out"
   property string failureMessage: ""
   property int failedAttempts: 0
   property string backgroundPath: ""
+  // The background link's target when it is a video OWE plays. The lock then
+  // shows OWE's lock feed, and backgroundPath is the video's poster frame
+  // (empty until it is made), so every design and preview draws a still.
+  property string backgroundVideoPath: ""
   property int backgroundVersion: 0
   property string lastEvent: "init"
   property string lastEventAt: ""
@@ -4508,8 +4513,40 @@ echo "$out"
       waitForEnd: true
       onStreamFinished: {
         var next = String(text || "").trim()
+        if (WallpaperSpan.isVideo(next)) {
+          // Never hand a video to Image: designs draw its poster instead.
+          if (next === root.backgroundVideoPath) return
+          root.backgroundVideoPath = next
+          if (root.backgroundPath.length > 0) {
+            root.backgroundPath = ""
+            root.backgroundVersion += 1
+          }
+          posterProc.running = false
+          posterProc.command = Bounded.run(["bash", root.pluginDir + "/lock-poster.sh", next],
+                                           { deadline: 20, cap: 65536 })
+          posterProc.running = true
+          return
+        }
+        root.backgroundVideoPath = ""
         if (next !== root.backgroundPath) {
           root.backgroundPath = next
+          root.backgroundVersion += 1
+        }
+      }
+    }
+  }
+
+  // One cached still of a video background, for designs, previews and the
+  // moment before OWE's lock feed delivers frames.
+  Process {
+    id: posterProc
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var poster = String(text || "").trim()
+        if (poster.length === 0 || root.backgroundVideoPath.length === 0) return
+        if (poster !== root.backgroundPath) {
+          root.backgroundPath = poster
           root.backgroundVersion += 1
         }
       }

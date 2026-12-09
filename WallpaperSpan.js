@@ -21,4 +21,16 @@ function viewport(name, screens, groups) {
   }
 }
 
-if (typeof module !== "undefined") module.exports = { viewport: viewport }
+// The extensions Omarchy's engine (OWE) plays as video backgrounds.
+var VIDEO_EXTENSIONS = ["mp4", "webm", "mkv", "mov", "avi", "m4v", "mpeg", "mpg", "ts", "m2ts",
+                        "mts", "wmv", "asf", "flv", "f4v", "ogv", "3gp"]
+
+function isVideo(path) {
+  var text = String(path || "")
+  var slash = text.lastIndexOf("/")
+  var dot = text.lastIndexOf(".")
+  if (dot <= slash + 1) return false
+  return VIDEO_EXTENSIONS.indexOf(text.slice(dot + 1).toLowerCase()) >= 0
+}
+
+if (typeof module !== "undefined") module.exports = { viewport: viewport, isVideo: isVideo }
