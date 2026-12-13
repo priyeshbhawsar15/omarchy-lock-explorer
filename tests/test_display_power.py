@@ -247,5 +247,37 @@ class PowerTests(unittest.TestCase):
                 power.brightness('14')
 
 
+    def test_enable_wakes_only_named_outputs_that_are_present(self):
+        monitors = json.dumps([
+            {'name': 'DP-6', 'disabled': False, 'dpmsStatus': False},
+            {'name': 'DP-4', 'disabled': False, 'dpmsStatus': False},
+            {'name': 'DP-5', 'disabled': True, 'dpmsStatus': False},
+        ])
+        calls = []
+        def fake_run(*args):
+            calls.append(args)
+            return monitors if args[1] == '-j' else ''
+        with tempfile.TemporaryDirectory() as directory, patch.object(power, 'run', side_effect=fake_run):
+            power.enable_outputs(['DP-5', 'DP-4'], Path(directory) / 'power.json')
+        dispatched = [args[2] for args in calls if args[1] == 'dispatch']
+        # The main output stays dark; a disabled or missing side is skipped.
+        self.assertEqual(dispatched, ['hl.dsp.dpms({ action = "enable", monitor = "DP-4" })'])
+
+    def test_enable_restores_hardware_power_only_for_named_outputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            hardware = Path(directory) / 'power.json'
+            hardware.write_text('{"DP-6":"16","DP-4":"14"}')
+            woken = []
+            def fake_run(*args):
+                if args[0] == 'hyprctl':
+                    return json.dumps([{'name': 'DP-4'}, {'name': 'DP-6'}]) if args[1] == '-j' else ''
+                if args[-2:] == ('D6', '1'):
+                    woken.append(args[2])
+                return 'VCP D6 SNC x01'
+            with patch.object(power, 'run', side_effect=fake_run):
+                power.enable_outputs(['DP-4'], hardware)
+            self.assertEqual(woken, ['14'])
+            self.assertEqual(json.loads(hardware.read_text()), {'DP-6': '16'})
+
 if __name__ == '__main__':
     unittest.main()

@@ -134,8 +134,16 @@ Item {
       if (list[i].id === pluginId) return list[i].phasedPower || null
     return null
   }
-  readonly property var displayPowerSettings: DisplayPower.settings(phasedPower)
-  readonly property string displayPowerSettingsKey: JSON.stringify({ enabled: !!phasedPower, settings: displayPowerSettings })
+  readonly property var savedDisplayPowerSettings: DisplayPower.settings(phasedPower)
+  // Session-only override set over IPC while locked (`setPowerMode`); unlock
+  // returns it to "normal". It changes the effective tints, never shell.json.
+  property string powerMode: "normal"
+  property bool sideWakePending: false
+  property bool sideWakeRunning: false
+  readonly property var displayPowerSettings: DisplayPower.withPowerMode(savedDisplayPowerSettings, powerMode)
+  // Saved settings only: a mode switch applies its own phase instead of the
+  // generic settings-change re-arm, which would wake every output.
+  readonly property string displayPowerSettingsKey: JSON.stringify({ enabled: !!phasedPower, settings: savedDisplayPowerSettings })
   property string powerPhase: "wake"
   property string appliedPowerPhase: ""
   property bool powerWakePending: false
@@ -164,11 +172,23 @@ Item {
   }
   function flushPowerPhase(reconcile) {
     if (!phasedPower || phasedPowerProcess.running) return
+    var command = ["python3", decodeURIComponent(Qt.resolvedUrl("display-power.py").toString().replace(/^file:\/\//, ""))]
+    // Lighting only the sides goes through the same serialized helper, so an
+    // older policy still in flight cannot switch them back off afterwards. A
+    // pending full wake lights them anyway.
+    if (sideWakePending) {
+      sideWakePending = false
+      if (!powerWakePending) {
+        phasedPowerProcess.command = Bounded.run(command.concat(["enable"]).concat(displayPowerSettings.sides), { deadline: 60 })
+        sideWakeRunning = true
+        phasedPowerProcess.running = true
+        return
+      }
+    }
     var next = DisplayPower.nextPhase(powerPhase, appliedPowerPhase, powerWakePending)
     var checkOnly = !next && reconcile === true && lockRequested && powerPhase !== "wake"
     if (checkOnly) next = powerPhase
     if (!next) return
-    var command = ["python3", decodeURIComponent(Qt.resolvedUrl("display-power.py").toString().replace(/^file:\/\//, ""))]
     // DDC probing and readback across several buses can take a while; the
     // deadline only stops a helper that has hung, and a failed exit retries.
     phasedPowerProcess.command = Bounded.run(next === "wake"
@@ -182,6 +202,14 @@ Item {
   Process {
     id: phasedPowerProcess
     onExited: function(exitCode) {
+      // A side wake leaves the phase bookkeeping alone; a failure is logged
+      // and the queued phase still applies.
+      if (root.sideWakeRunning) {
+        root.sideWakeRunning = false
+        if (exitCode !== 0) root.logEvent("side-wake-failed=" + exitCode)
+        Qt.callLater(root.flushPowerPhase)
+        return
+      }
       if (exitCode !== 0) {
         root.logEvent("display-power-failed=" + exitCode)
         var failedPhase = root.appliedPowerPhase
@@ -242,6 +270,37 @@ Item {
 
   onDisplayPowerSettingsKeyChanged: {
     if (lockRequested) armBlankTimer()
+  }
+
+  // "normal" restarts the usual countdowns with every output lit; "off" powers
+  // every output off now; "sides-awake" powers the main output off now and
+  // keeps the sides lit until unlock. Input still wakes everything and
+  // restarts the countdowns under the chosen mode's tints.
+  function setPowerMode(mode) {
+    if (!DisplayPower.isPowerMode(mode)) return "invalid-value"
+    if (!phasedPower) return "no-phased-power"
+    if (!lockRequested) return "not-locked"
+    powerMode = mode
+    logEvent("power-mode=" + mode)
+    if (mode === "normal") {
+      sideWakePending = false
+      armBlankTimer()
+      return "ok"
+    }
+    if (mode === "sides-awake") sideWakePending = true
+    sideDimTimer.armedAt = Date.now()
+    sideDimTimer.restart()
+    idleBlankTimer.armedAt = Date.now()
+    idleBlankTimer.restart()
+    setPowerPhase(DisplayPower.powerModePhase(mode))
+    // setPowerPhase only flushes on a phase change; the side wake still runs.
+    flushPowerPhase()
+    return "ok"
+  }
+
+  function clearPowerMode() {
+    powerMode = "normal"
+    sideWakePending = false
   }
 
   function setDisplayPowerSetting(field, value) {
@@ -3486,6 +3545,7 @@ echo "$out"
     var away = awayReport ? awayFailures(Date.now()) : []
     pendingAwayReport = away.length > 0 ? away : null
     lockRequested = false
+    clearPowerMode()
     pendingSessionLock = false
     sessionLockStabilizeTimer.stop()
     pendingSessionLockTimer.stop()
@@ -4049,6 +4109,7 @@ echo "$out"
 
       if (!locked && root.lockRequested) {
         root.lockRequested = false
+        root.clearPowerMode()
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
         pendingSessionLockTimer.stop()
@@ -5035,7 +5096,7 @@ echo "$out"
       readonly property string systemLanguage: root.systemLanguage
       readonly property bool keepDisplayOn: root.keepDisplayOn
       readonly property bool displayPowerEnabled: !!root.phasedPower
-      readonly property var displayPowerSettings: root.displayPowerSettings
+      readonly property var displayPowerSettings: root.savedDisplayPowerSettings
       readonly property bool displayBlankingSuppressed: root.displayBlankingSuppressed
       readonly property bool fingerprintConfigured: root.fingerprintConfigured
       readonly property bool faceConfigured: root.faceConfigured
@@ -5329,6 +5390,7 @@ echo "$out"
         displayBlankingSuppressed: root.displayBlankingSuppressed,
         displayPowerSettings: root.phasedPower ? root.displayPowerSettings : null,
         powerPhase: root.powerPhase,
+        powerMode: root.powerMode,
         unlocking: root.unlocking,
         clipDesign: root.designHasClip,
         clipUnlocking: root.clipUnlocking,
@@ -5383,6 +5445,15 @@ echo "$out"
 
     function setBlankDelay(value: string): string {
       return root.setBlankDelay(value) ? "ok" : "invalid-value"
+    }
+
+    // normal | off | sides-awake, while locked; cleared on unlock.
+    function setPowerMode(mode: string): string {
+      return root.setPowerMode(mode)
+    }
+
+    function powerMode(): string {
+      return root.powerMode
     }
 
     function setDisplayPowerSetting(field: string, value: string): string {
