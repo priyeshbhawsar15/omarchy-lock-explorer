@@ -51,6 +51,30 @@ function updateSettings(config, field, value) {
   return next
 }
 
+// Session-only modes a script can switch to while locked (cleared on unlock).
+// They override the saved tints, never the saved settings or timeouts.
+var POWER_MODES = ["normal", "off", "sides-awake"]
+
+function isPowerMode(mode) {
+  return typeof mode === "string" && POWER_MODES.indexOf(mode) >= 0
+}
+
+function withPowerMode(settings, mode) {
+  if (mode !== "off" && mode !== "sides-awake") return settings
+  var next = {}
+  for (var key in settings) next[key] = settings[key]
+  next.mainTint = 100
+  next.sideTint = mode === "off" ? 100 : 0
+  return next
+}
+
+// The phase a mode applies the moment it is chosen.
+function powerModePhase(mode) {
+  if (mode === "off") return "both"
+  if (mode === "sides-awake") return "main"
+  return "wake"
+}
+
 function expire(phase, group) {
   if (phase === "both" || (phase !== "wake" && phase !== group)) return "both"
   return group
@@ -102,6 +126,9 @@ if (typeof module !== "undefined") module.exports = {
   dimOverlayOpacity: dimOverlayOpacity,
   settings: settings,
   updateSettings: updateSettings,
+  isPowerMode: isPowerMode,
+  withPowerMode: withPowerMode,
+  powerModePhase: powerModePhase,
   expire: expire,
   nextPhase: nextPhase,
   darkOutputs: darkOutputs

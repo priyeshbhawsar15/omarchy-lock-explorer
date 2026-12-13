@@ -76,12 +76,14 @@ def migrate_state(state, legacy):
         legacy.unlink()
 
 
-def restore_hardware_power(state):
+def restore_hardware_power(state, only=None):
     if not state.exists():
         return []
     saved = json.loads(state.read_text())
     errors = []
     for monitor, bus in list(saved.items()):
+        if only is not None and monitor not in only:
+            continue
         try:
             # Hard-off monitors cannot answer detect's initial DDC probes.
             # Use the address saved before power-off and send wake directly.
@@ -151,6 +153,48 @@ def apply(phase, main, sides, state):
                 errors.append(f"{monitor}: {error}")
     if not saved and state.exists():
         state.unlink()
+    if errors:
+        raise RuntimeError("; ".join(errors))
+
+
+ENABLE_CHECKS = 8
+ENABLE_CHECK_INTERVAL = 0.5
+
+
+def enable_outputs(names, power_state):
+    """Wake only the named outputs that are connected, leaving the rest dark.
+
+    Outputs that disableMonitors took off are restored first: a reload brings
+    back every disabled output from the config, as the full wake does. A
+    monitor daemon can treat outputs re-added while the main is dark as a link
+    flap and put them back to sleep, so after a restore this keeps checking
+    briefly and wakes any that went dark again.
+    """
+    journal = power_state.with_name("disabled.json")
+    restored = False
+    if journal.exists() and set(json.loads(journal.read_text())).intersection(names):
+        try:
+            run("hyprctl", "reload")
+        except (subprocess.SubprocessError, OSError) as error:
+            raise RuntimeError(f"restoring disabled outputs failed: {error}") from error
+        journal.unlink()
+        restored = True
+    errors = []
+    for attempt in range(ENABLE_CHECKS if restored else 1):
+        if attempt:
+            time.sleep(ENABLE_CHECK_INTERVAL)
+        monitors = json.loads(run("hyprctl", "-j", "monitors", "all"))
+        # The first pass wakes every named output; later passes only the dark.
+        targets = [m["name"] for m in monitors
+                   if m["name"] in names and not m.get("disabled", False)
+                   and (attempt == 0 or not m.get("dpmsStatus", True))]
+        errors = []
+        for monitor in dict.fromkeys(targets):
+            try:
+                run("hyprctl", "dispatch", 'hl.dsp.dpms({ action = "enable", monitor = ' + json.dumps(monitor) + ' })')
+            except (subprocess.SubprocessError, OSError) as error:
+                errors.append(f"{monitor}: {error}")
+    errors.extend(restore_hardware_power(power_state, set(names)))
     if errors:
         raise RuntimeError("; ".join(errors))
 
@@ -249,7 +293,9 @@ if __name__ == "__main__":
         runtime = os.environ.get("XDG_RUNTIME_DIR")
         if runtime:
             migrate_state(state, Path(runtime) / "lock-explorer-power/brightness.json")
-        if action in ("policy", "reconcile"):
+        if action == "enable":
+            enable_outputs(sys.argv[2:], directory / "power.json")
+        elif action in ("policy", "reconcile"):
             phase, raw_config = sys.argv[2:]
             if phase not in ("main", "sides", "both"):
                 raise SystemExit("Expected main, sides or both")
@@ -258,5 +304,5 @@ if __name__ == "__main__":
         else:
             phase, main, *sides = sys.argv[1:]
             if phase not in ("off", "dim", "wake"):
-                raise SystemExit("Expected off, dim, wake or policy")
+                raise SystemExit("Expected off, dim, wake, enable or policy")
             apply(phase, main, sides, state)

@@ -348,5 +348,117 @@ class PowerTests(unittest.TestCase):
                 power.brightness('14')
 
 
+    def test_enable_wakes_only_named_outputs_that_are_present(self):
+        monitors = json.dumps([
+            {'name': 'DP-6', 'disabled': False, 'dpmsStatus': False},
+            {'name': 'DP-4', 'disabled': False, 'dpmsStatus': False},
+            {'name': 'DP-5', 'disabled': True, 'dpmsStatus': False},
+        ])
+        calls = []
+        def fake_run(*args):
+            calls.append(args)
+            return monitors if args[1] == '-j' else ''
+        with tempfile.TemporaryDirectory() as directory, patch.object(power, 'run', side_effect=fake_run):
+            power.enable_outputs(['DP-5', 'DP-4'], Path(directory) / 'power.json')
+        dispatched = [args[2] for args in calls if args[1] == 'dispatch']
+        # The main output stays dark; a disabled or missing side is skipped.
+        self.assertEqual(dispatched, ['hl.dsp.dpms({ action = "enable", monitor = "DP-4" })'])
+
+    def test_enable_restores_hardware_power_only_for_named_outputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            hardware = Path(directory) / 'power.json'
+            hardware.write_text('{"DP-6":"16","DP-4":"14"}')
+            woken = []
+            def fake_run(*args):
+                if args[0] == 'hyprctl':
+                    return json.dumps([{'name': 'DP-4'}, {'name': 'DP-6'}]) if args[1] == '-j' else ''
+                if args[-2:] == ('D6', '1'):
+                    woken.append(args[2])
+                return 'VCP D6 SNC x01'
+            with patch.object(power, 'run', side_effect=fake_run):
+                power.enable_outputs(['DP-4'], hardware)
+            self.assertEqual(woken, ['14'])
+            self.assertEqual(json.loads(hardware.read_text()), {'DP-6': '16'})
+
+    def test_off_mode_policy_leaves_keep_link_sides_powered(self):
+        config = {'main': 'DP-6', 'sides': ['DP-5', 'DP-4'], 'mainTint': 100, 'sideTint': 100,
+                  'ddcPowerOffMonitors': [], 'keepLinkMonitors': ['DP-5', 'DP-4']}
+        calls = []
+        with patch.object(power, 'run', side_effect=lambda *a: calls.append(a) or ''):
+            power.apply_policy(config, 'both')
+        self.assertEqual([a[2] for a in calls], ['hl.dsp.dpms({ action = "disable", monitor = "DP-6" })'])
+
+    def test_enable_restores_disabled_sides_before_waking_them(self):
+        with tempfile.TemporaryDirectory() as directory:
+            hardware = Path(directory) / 'power.json'
+            journal = Path(directory) / 'disabled.json'
+            journal.write_text('["DP-5", "DP-4"]')
+            calls = []
+            def fake_run(*args):
+                calls.append(args)
+                if args[1] == '-j':
+                    # After the reload the sides are back as enabled outputs.
+                    return json.dumps([{'name': 'DP-6'}, {'name': 'DP-5'}, {'name': 'DP-4'}])
+                return ''
+            with patch.object(power, 'run', side_effect=fake_run), patch.object(power.time, 'sleep'):
+                power.enable_outputs(['DP-5', 'DP-4'], hardware)
+            self.assertEqual(calls[0], ('hyprctl', 'reload'))
+            self.assertFalse(journal.exists())
+            dispatched = [a[2] for a in calls if a[1] == 'dispatch']
+            self.assertEqual(dispatched, ['hl.dsp.dpms({ action = "enable", monitor = "DP-5" })',
+                                          'hl.dsp.dpms({ action = "enable", monitor = "DP-4" })'])
+
+    def test_enable_leaves_unrelated_disabled_outputs_alone(self):
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / 'disabled.json'
+            journal.write_text('["HDMI-A-1"]')
+            calls = []
+            def fake_run(*args):
+                calls.append(args)
+                return json.dumps([{'name': 'DP-4'}]) if args[1] == '-j' else ''
+            with patch.object(power, 'run', side_effect=fake_run):
+                power.enable_outputs(['DP-4'], Path(directory) / 'power.json')
+            self.assertNotIn(('hyprctl', 'reload'), calls)
+            self.assertTrue(journal.exists())
+
+    def test_off_mode_disables_link_dropping_sides_once_all_dark(self):
+        config = {'main': 'DP-6', 'sides': ['DP-5', 'DP-4'], 'mainTint': 100, 'sideTint': 100,
+                  'ddcPowerOffMonitors': [], 'keepLinkMonitors': [], 'disableMonitors': ['DP-5', 'DP-4']}
+        with tempfile.TemporaryDirectory() as directory:
+            calls = []
+            with patch.object(power, 'run', side_effect=lambda *a: calls.append(a) or ''):
+                power.apply_policy(config, 'both', Path(directory) / 'power.json')
+            self.assertEqual(calls[0][2], 'hl.dsp.dpms({ action = "disable", monitor = "DP-6" })')
+            self.assertEqual([a[2] for a in calls if a[1] == 'eval'],
+                             ['hl.monitor({ output = "DP-5", disabled = true })',
+                              'hl.monitor({ output = "DP-4", disabled = true })'])
+
+    def test_sides_awake_never_disables_sides(self):
+        # sides-awake sets the side tint to 0, so "every output dark" never holds.
+        config = {'main': 'DP-6', 'sides': ['DP-5', 'DP-4'], 'mainTint': 100, 'sideTint': 0,
+                  'ddcPowerOffMonitors': [], 'keepLinkMonitors': [], 'disableMonitors': ['DP-5', 'DP-4']}
+        calls = []
+        with patch.object(power, 'run', side_effect=lambda *a: calls.append(a) or ''):
+            power.apply_policy(config, 'both')
+        self.assertEqual([a[2] for a in calls], ['hl.dsp.dpms({ action = "disable", monitor = "DP-6" })'])
+
+    def test_enable_rewakes_sides_a_monitor_daemon_puts_back_to_sleep(self):
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / 'disabled.json'
+            journal.write_text('["DP-4"]')
+            # Re-added DP-4 is put back to sleep once, then stays lit.
+            states = iter([True, False, True, True, True, True, True, True])
+            calls = []
+            def fake_run(*args):
+                calls.append(args)
+                if args[1] == '-j':
+                    return json.dumps([{'name': 'DP-6', 'dpmsStatus': False}, {'name': 'DP-4', 'dpmsStatus': next(states)}])
+                return ''
+            with patch.object(power, 'run', side_effect=fake_run), patch.object(power.time, 'sleep'):
+                power.enable_outputs(['DP-4'], Path(directory) / 'power.json')
+            dispatched = [a[2] for a in calls if a[1] == 'dispatch']
+            self.assertEqual(dispatched, ['hl.dsp.dpms({ action = "enable", monitor = "DP-4" })'] * 2)
+            self.assertFalse(any('DP-6' in a[2] for a in calls if a[1] == 'dispatch'))
+
 if __name__ == '__main__':
     unittest.main()

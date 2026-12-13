@@ -25,6 +25,23 @@ For scripts, use `omarchy-shell lock setDisplayPowerSetting <field> <value>`
 (timeout fields take milliseconds; tint fields take integer percentages).
 `omarchy-shell lock status` reports the settings and active power phase.
 
+Scripts and home automation can also switch a **session-only power mode**
+while the screen is locked: `omarchy-shell lock setPowerMode <mode>`.
+`normal` lights every output and restarts both countdowns; `off` powers every
+output off now; `sides-awake` powers the main output off now and keeps the
+sides lit (0% tint) until unlock. The mode overrides only the tints, never the
+saved settings in `shell.json`, and unlocking returns it to `normal`. Input
+still wakes every output and restarts the countdowns under the mode's tints.
+The call answers `ok`, `not-locked`, `no-phased-power` or `invalid-value`;
+`omarchy-shell lock powerMode` and the `powerMode` field of `status` report
+the active mode. Sides are lit with `display-power.py enable <outputs...>`,
+which wakes only those connected outputs. Outputs that `disableMonitors`
+took off are restored first with a reload (the main stays dark), and for a
+few seconds afterwards any that a monitor daemon puts back to sleep are
+woken again. In `off` mode every output is dark at once, so
+`disableMonitors` outputs are disabled right away; `sides-awake` never
+disables them.
+
 Some LCDs keep their backlight powered when only compositor DPMS is disabled.
 For those monitors, add their output names to `phasedPower.ddcPowerOffMonitors`.
 The personal setup enables this for the Lenovo sides (`DP-5` and `DP-4`). At
