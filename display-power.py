@@ -76,12 +76,14 @@ def migrate_state(state, legacy):
         legacy.unlink()
 
 
-def restore_hardware_power(state):
+def restore_hardware_power(state, only=None):
     if not state.exists():
         return []
     saved = json.loads(state.read_text())
     errors = []
     for monitor, bus in list(saved.items()):
+        if only is not None and monitor not in only:
+            continue
         try:
             # Hard-off monitors cannot answer detect's initial DDC probes.
             # Use the address saved before power-off and send wake directly.
@@ -141,6 +143,23 @@ def apply(phase, main, sides, state):
                 errors.append(f"{monitor}: {error}")
     if not saved and state.exists():
         state.unlink()
+    if errors:
+        raise RuntimeError("; ".join(errors))
+
+
+def enable_outputs(names, power_state):
+    """Wake only the named outputs that are connected, leaving the rest dark."""
+    monitors = json.loads(run("hyprctl", "-j", "monitors", "all"))
+    present = {m["name"] for m in monitors if not m.get("disabled", False)}
+    errors = []
+    for monitor in dict.fromkeys(names):
+        if monitor not in present:
+            continue
+        try:
+            run("hyprctl", "dispatch", 'hl.dsp.dpms({ action = "enable", monitor = ' + json.dumps(monitor) + ' })')
+        except (subprocess.SubprocessError, OSError) as error:
+            errors.append(f"{monitor}: {error}")
+    errors.extend(restore_hardware_power(power_state, set(names)))
     if errors:
         raise RuntimeError("; ".join(errors))
 
@@ -217,7 +236,9 @@ if __name__ == "__main__":
         runtime = os.environ.get("XDG_RUNTIME_DIR")
         if runtime:
             migrate_state(state, Path(runtime) / "lock-explorer-power/brightness.json")
-        if action in ("policy", "reconcile"):
+        if action == "enable":
+            enable_outputs(sys.argv[2:], directory / "power.json")
+        elif action in ("policy", "reconcile"):
             phase, raw_config = sys.argv[2:]
             if phase not in ("main", "sides", "both"):
                 raise SystemExit("Expected main, sides or both")
@@ -226,5 +247,5 @@ if __name__ == "__main__":
         else:
             phase, main, *sides = sys.argv[1:]
             if phase not in ("off", "dim", "wake"):
-                raise SystemExit("Expected off, dim, wake or policy")
+                raise SystemExit("Expected off, dim, wake, enable or policy")
             apply(phase, main, sides, state)
