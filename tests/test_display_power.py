@@ -160,6 +160,83 @@ class PowerTests(unittest.TestCase):
             power.reconcile_policy(config, 'both')
         self.assertEqual([c for c in run.call_args_list if c.args[1] == 'dispatch'], [])
 
+    def test_disable_outputs_go_off_only_once_every_output_is_dark(self):
+        # The Lenovos drop their link after DPMS off and Hyprland relights them
+        # when they return. A disabled output stays off through link drops, but
+        # a monitor daemon re-applies its profile (re-enabling them) while any
+        # display is lit. So they come off only once the main has gone dark,
+        # after it, and until then stay lit under the black overlay.
+        config = {'main': 'DP-6', 'sides': ['DP-5', 'DP-4'], 'mainTint': 100, 'sideTint': 100,
+                  'ddcPowerOffMonitors': [], 'disableMonitors': ['DP-5', 'DP-4']}
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / 'power.json'
+            journal = Path(directory) / 'disabled.json'
+            commands = []
+            def fake_run(*args):
+                if args[1] == 'eval':
+                    self.assertIn(json.loads(args[2].split('output = ')[1].split(',')[0]), json.loads(journal.read_text()))
+                commands.append(args[1:])
+                return 'ok'
+            with patch.object(power, 'run', side_effect=fake_run):
+                power.apply_policy(config, 'sides', state)
+                self.assertEqual(commands, [])
+                power.apply_policy(config, 'both', state)
+            self.assertEqual(commands, [
+                ('dispatch', 'hl.dsp.dpms({ action = "disable", monitor = "DP-6" })'),
+                ('eval', 'hl.monitor({ output = "DP-5", disabled = true })'),
+                ('eval', 'hl.monitor({ output = "DP-4", disabled = true })')])
+            self.assertEqual(json.loads(journal.read_text()), ['DP-5', 'DP-4'])
+
+    def test_disable_outputs_stay_lit_while_the_main_stays_lit(self):
+        config = {'main': 'DP-6', 'sides': ['DP-5', 'DP-4'], 'mainTint': 40, 'sideTint': 100,
+                  'disableMonitors': ['DP-5', 'DP-4']}
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(power, 'run') as run:
+                power.apply_policy(config, 'both', Path(directory) / 'power.json')
+            run.assert_not_called()
+
+    def test_wake_lights_main_before_restoring_disabled_outputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / 'brightness.json'
+            journal = Path(directory) / 'disabled.json'
+            journal.write_text('["DP-5", "DP-4"]')
+            with patch.object(power, 'run', return_value='ok') as run:
+                power.apply('wake', 'DP-6', ['DP-5', 'DP-4'], state)
+            self.assertEqual(run.call_args_list, [
+                call('hyprctl', 'dispatch', 'hl.dsp.dpms({ action = "enable" })'),
+                call('hyprctl', 'reload')])
+            self.assertFalse(journal.exists())
+            with patch.object(power, 'run', return_value='ok') as run:
+                power.apply('wake', 'DP-6', ['DP-5', 'DP-4'], state)
+            run.assert_called_once_with('hyprctl', 'dispatch', 'hl.dsp.dpms({ action = "enable" })')
+
+    def test_failed_restore_keeps_the_journal_for_the_next_wake(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / 'brightness.json'
+            journal = Path(directory) / 'disabled.json'
+            journal.write_text('["DP-5"]')
+            def fake_run(*args):
+                if args[1] == 'reload':
+                    raise subprocess.CalledProcessError(1, args)
+                return 'ok'
+            with patch.object(power, 'run', side_effect=fake_run):
+                with self.assertRaises(RuntimeError):
+                    power.apply('wake', 'DP-6', ['DP-5'], state)
+            self.assertTrue(journal.exists())
+
+    def test_reconcile_disables_a_relit_output_again_but_not_a_disabled_one(self):
+        config = {'main': 'DP-6', 'sides': ['DP-5', 'DP-4'], 'mainTint': 100, 'sideTint': 100,
+                  'ddcPowerOffMonitors': [], 'disableMonitors': ['DP-5', 'DP-4']}
+        monitors = [{'name': 'DP-6', 'dpmsStatus': False}, {'name': 'DP-5', 'dpmsStatus': True},
+                    {'name': 'DP-4', 'disabled': True, 'dpmsStatus': False}]
+        with tempfile.TemporaryDirectory() as directory:
+            def fake_run(*args):
+                return json.dumps(monitors) if args[1] == '-j' else 'ok'
+            with patch.object(power, 'run', side_effect=fake_run) as run:
+                power.reconcile_policy(config, 'both', Path(directory) / 'power.json')
+        self.assertEqual([c.args[1:] for c in run.call_args_list if c.args[1] != '-j'],
+                         [('eval', 'hl.monitor({ output = "DP-5", disabled = true })')])
+
     def test_main_and_sides_can_both_power_off(self):
         with patch.object(power, 'run') as run:
             power.apply_policy({'main': 'DP-6', 'sides': ['DP-5', 'DP-4'], 'mainTint': 100, 'sideTint': 100}, 'both')

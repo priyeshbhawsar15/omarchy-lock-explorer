@@ -113,6 +113,16 @@ def apply(phase, main, sides, state):
     errors = []
     if phase == "wake":
         run("hyprctl", "dispatch", 'hl.dsp.dpms({ action = "enable" })')
+        # Outputs taken off while locked come back from the config only after
+        # the main is lit, so a monitor daemon reads this as a wake, not as a
+        # link flap to put back to sleep. A reload drops the live disable rules.
+        journal = state.with_name("disabled.json")
+        if journal.exists():
+            try:
+                run("hyprctl", "reload")
+            except (subprocess.SubprocessError, OSError) as error:
+                raise RuntimeError(f"restoring disabled outputs failed: {error}") from error
+            journal.unlink()
         # DPMS wake succeeded. Legacy DDC recovery is best-effort: retain
         # failed addresses, but never block the next locked DPMS deadline.
         hardware_errors = restore_hardware_power(state.with_name("power.json"))
@@ -145,10 +155,12 @@ def apply(phase, main, sides, state):
         raise RuntimeError("; ".join(errors))
 
 
-def apply_policy(config, phase, power_state=None):
+def apply_policy(config, phase, power_state=None, only=None):
     """100% powers outputs off; opted-in monitors also get hardware DDC off.
 
     keepLinkMonitors are never powered off: their black overlay stands in.
+    disableMonitors are taken off as outputs once every output is dark, and
+    stay lit under the overlay until then. `only` limits which outputs act.
     """
     targets = []
     if phase in ("main", "both") and config["mainTint"] == 100:
@@ -161,6 +173,20 @@ def apply_policy(config, phase, power_state=None):
     # 100% black overlay is their dark, and DPMS and DDC leave them alone.
     keep_link = set(config.get("keepLinkMonitors", []))
     targets = [monitor for monitor in targets if monitor not in keep_link]
+    # Such outputs can instead be disabled: Hyprland keeps a disabled output
+    # off through its link drops. A monitor daemon re-applies its profile, and
+    # re-enables them, while any display is lit, so they come off only after
+    # the main has gone dark. Until then they stay lit under the overlay.
+    disable = set(config.get("disableMonitors", []))
+    all_dark = (phase == "both" and config["mainTint"] == 100 and config["sideTint"] == 100
+                and config["main"] not in keep_link)
+    disable_targets = [monitor for monitor in targets if monitor in disable] if all_dark else []
+    targets = [monitor for monitor in targets if monitor not in disable]
+    if only is not None:
+        targets = [monitor for monitor in targets if monitor in only]
+        disable_targets = [monitor for monitor in disable_targets if monitor in only]
+    if disable_targets and power_state is None:
+        raise ValueError("Disabling outputs requires persistent wake state")
     hardware_targets = set(targets).intersection(config.get("ddcPowerOffMonitors", []))
     if hardware_targets and power_state is None:
         raise ValueError("Hardware power-off requires persistent wake state")
@@ -191,6 +217,16 @@ def apply_policy(config, phase, power_state=None):
             run("hyprctl", "dispatch", 'hl.dsp.dpms({ action = "disable", monitor = ' + json.dumps(monitor) + ' })')
         except (subprocess.SubprocessError, OSError) as error:
             errors.append(f"{monitor}: {error}")
+    if disable_targets:
+        journal = power_state.with_name("disabled.json")
+        disabled = json.loads(journal.read_text()) if journal.exists() else []
+        # Journal first, so a wake restores them even after a timed-out call.
+        save_state(journal, list(dict.fromkeys(disabled + disable_targets)))
+        for monitor in disable_targets:
+            try:
+                run("hyprctl", "eval", "hl.monitor({ output = " + json.dumps(monitor) + ", disabled = true })")
+            except (subprocess.SubprocessError, OSError) as error:
+                errors.append(f"{monitor}: disabling failed: {error}")
     if errors:
         raise RuntimeError("; ".join(errors))
 
@@ -200,11 +236,7 @@ def reconcile_policy(config, phase, power_state=None):
     monitors = json.loads(run("hyprctl", "-j", "monitors", "all"))
     awake = {m["name"] for m in monitors
              if not m.get("disabled", False) and m.get("dpmsStatus", False)}
-    config = dict(config)
-    if config["main"] not in awake:
-        config["mainTint"] = 0
-    config["sides"] = [name for name in config["sides"] if name in awake]
-    apply_policy(config, phase, power_state)
+    apply_policy(config, phase, power_state, only=awake)
 
 
 if __name__ == "__main__":

@@ -45,9 +45,20 @@ starts the same drop again, so they reconnect every few seconds for as long as
 the lock lasts and the shell rebuilds their windows each time. List such
 outputs in `phasedPower.keepLinkMonitors`: at 100% tint they stay powered under
 the full black overlay, with their lock video paused, and neither DPMS nor DDC
-touches them. The personal setup lists the Lenovo sides (`DP-5` and `DP-4`),
-whose DP->HDMI adapters behave this way; their backlight stays on behind the
-black, since DDC cannot reach them to dim it.
+touches them. Their backlight stays on behind the black.
+
+To switch such outputs fully off instead, list them in
+`phasedPower.disableMonitors`. Once both deadlines have passed at 100% tint,
+the main is turned off first and these outputs are then disabled
+(`hl.monitor({ output = ..., disabled = true })`), which Hyprland keeps off
+through their link drops. Until then they stay lit under the overlay, because
+a monitor daemon such as hyprmoncfgd re-applies its profile, and re-enables
+them, while any display is lit. The five-second reconcile disables one again if
+something re-enables it. On wake the helper lights the main first, then runs
+`hyprctl reload` to restore them from the config. Their names are journaled in
+`disabled.json` beside `power.json`, so a wake after a shell crash or reboot
+still restores them. The personal setup lists the Lenovo sides (`DP-5` and
+`DP-4`), whose DP->HDMI adapters drop the link and cannot be reached over DDC.
 
 ### Video wallpaper spanning (personal fork)
 

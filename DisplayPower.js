@@ -33,7 +33,8 @@ function settings(config) {
     mainTint: bounded(config.mainTint, 100, 0, 100),
     sideTint: bounded(config.sideTint, legacyTint, 0, 100),
     ddcPowerOffMonitors: Array.isArray(config.ddcPowerOffMonitors) ? config.ddcPowerOffMonitors : [],
-    keepLinkMonitors: Array.isArray(config.keepLinkMonitors) ? config.keepLinkMonitors : []
+    keepLinkMonitors: Array.isArray(config.keepLinkMonitors) ? config.keepLinkMonitors : [],
+    disableMonitors: Array.isArray(config.disableMonitors) ? config.disableMonitors : []
   }
 }
 
