@@ -146,12 +146,21 @@ def apply(phase, main, sides, state):
 
 
 def apply_policy(config, phase, power_state=None):
-    """100% powers outputs off; opted-in monitors also get hardware DDC off."""
+    """100% powers outputs off; opted-in monitors also get hardware DDC off.
+
+    keepLinkMonitors are never powered off: their black overlay stands in.
+    """
     targets = []
     if phase in ("main", "both") and config["mainTint"] == 100:
         targets.append(config["main"])
     if phase in ("sides", "both") and config["sideTint"] == 100:
         targets.extend(config["sides"])
+    # Outputs that drop their link a few seconds after DPMS off and come back
+    # lit (monitors behind some DP->HDMI adapters). Re-darkening them loops
+    # for as long as the lock lasts, so they stay powered: the lock surface's
+    # 100% black overlay is their dark, and DPMS and DDC leave them alone.
+    keep_link = set(config.get("keepLinkMonitors", []))
+    targets = [monitor for monitor in targets if monitor not in keep_link]
     hardware_targets = set(targets).intersection(config.get("ddcPowerOffMonitors", []))
     if hardware_targets and power_state is None:
         raise ValueError("Hardware power-off requires persistent wake state")

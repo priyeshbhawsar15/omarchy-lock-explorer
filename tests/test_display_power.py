@@ -136,6 +136,30 @@ class PowerTests(unittest.TestCase):
                 self.assertEqual(commands, ['hl.dsp.dpms({ action = "disable", monitor = ' + json.dumps(name) + ' })' for name in expected])
         self.assertEqual(config['sides'], ['DP-5', 'DP-4'])
 
+    def test_keep_link_outputs_stay_powered_at_full_tint(self):
+        # Lenovos behind DP->HDMI adapters drop their link a few seconds after
+        # DPMS off and come back lit; re-darkening them loops all night. They
+        # stay powered under the 100% black overlay instead, never touching
+        # DPMS or DDC, while the other outputs still power off.
+        config = {'main': 'DP-6', 'sides': ['DP-5', 'DP-4'], 'mainTint': 100, 'sideTint': 100,
+                  'ddcPowerOffMonitors': ['DP-5'], 'keepLinkMonitors': ['DP-5', 'DP-4']}
+        with patch.object(power, 'buses', side_effect=AssertionError('DDC must not run')), patch.object(power, 'run') as run:
+            power.apply_policy(config, 'sides')
+            run.assert_not_called()
+            power.apply_policy(config, 'both')
+        run.assert_called_once_with('hyprctl', 'dispatch', 'hl.dsp.dpms({ action = "disable", monitor = "DP-6" })')
+
+    def test_reconcile_never_redarkens_keep_link_outputs(self):
+        config = {'main': 'DP-6', 'sides': ['DP-5', 'DP-4'], 'mainTint': 100, 'sideTint': 100,
+                  'ddcPowerOffMonitors': [], 'keepLinkMonitors': ['DP-5', 'DP-4']}
+        monitors = [{'name': 'DP-6', 'dpmsStatus': False}, {'name': 'DP-5', 'dpmsStatus': True},
+                    {'name': 'DP-4', 'dpmsStatus': True}]
+        def fake_run(*args):
+            return json.dumps(monitors) if args[1] == '-j' else 'ok'
+        with patch.object(power, 'run', side_effect=fake_run) as run:
+            power.reconcile_policy(config, 'both')
+        self.assertEqual([c for c in run.call_args_list if c.args[1] == 'dispatch'], [])
+
     def test_main_and_sides_can_both_power_off(self):
         with patch.object(power, 'run') as run:
             power.apply_policy({'main': 'DP-6', 'sides': ['DP-5', 'DP-4'], 'mainTint': 100, 'sideTint': 100}, 'both')

@@ -9,6 +9,12 @@ test('normalization forwards hardware-off outputs to the power helper', () => {
   assert.deepEqual(power.settings(config).ddcPowerOffMonitors, [])
 })
 
+test('normalization forwards keep-link outputs to the power helper', () => {
+  const settings = power.settings({...config, keepLinkMonitors: ['DP-5', 'DP-4']})
+  assert.deepEqual(settings.keepLinkMonitors, ['DP-5', 'DP-4'])
+  assert.deepEqual(power.settings(config).keepLinkMonitors, [])
+})
+
 test('deadlines remain independent in either order', () => {
   assert.equal(power.expire('wake', 'sides'), 'sides')
   assert.equal(power.expire('sides', 'main'), 'both')

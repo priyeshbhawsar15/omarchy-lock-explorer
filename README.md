@@ -38,6 +38,17 @@ for retry and do not prevent another output from waking. Partial tint does
 not use hardware power commands. See the
 [ddcutil power-mode reference](https://www.ddcutil.com/vcpinfo_output/).
 
+Some monitors drop their link a few seconds after DPMS turns them off and
+come straight back, which Hyprland lights again. Turning them off once more
+(this helper's five-second reconcile, or hyprmoncfgd's link-flap handling)
+starts the same drop again, so they reconnect every few seconds for as long as
+the lock lasts and the shell rebuilds their windows each time. List such
+outputs in `phasedPower.keepLinkMonitors`: at 100% tint they stay powered under
+the full black overlay, with their lock video paused, and neither DPMS nor DDC
+touches them. The personal setup lists the Lenovo sides (`DP-5` and `DP-4`),
+whose DP->HDMI adapters behave this way; their backlight stays on behind the
+black, since DDC cannot reach them to dim it.
+
 ### Video wallpaper spanning (personal fork)
 
 Set `wallpaperSpanGroups` on this plugin's entry in `~/.config/omarchy/shell.json`,
