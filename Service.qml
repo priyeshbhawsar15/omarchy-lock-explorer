@@ -3717,6 +3717,22 @@ echo "$out"
     if (!blankProcess.running) blankProcess.running = true
   }
 
+  // Desk Approve can start a normal password PAM conversation only on a
+  // secure, idle lock surface. The relay cannot supply a password or unlock.
+  Socket {
+    id: deskApprove
+    path: "/run/desk-approve/screen"
+    connected: root.lockRequested && sessionLock.secure
+    parser: SplitParser {
+      onRead: function(line) {
+        if (!root.lockRequested || !sessionLock.secure || root.unlocking || root.clipUnlocking
+            || root.authenticatingPassword || root.enteredPassword.length || root.fido2Active
+            || !/^[0-9]{8}$/.test(line)) return
+        root.submitPassword("phone" + line)
+      }
+    }
+  }
+
   function submitPassword(value) {
     var password = String(value || "")
     // A password submitted while on the key (emergency field, custom design)
