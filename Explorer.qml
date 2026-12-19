@@ -178,7 +178,7 @@ Item {
       event.accepted = true
       return
     }
-    var tabs = ["favorites", "styling", "animation"]
+    var tabs = ["favorites", "styling", "animation", "seasonal", "community"]
     function stepTab(step) {
       root.searchText = ""
       root.mainTab = tabs[(Math.max(0, tabs.indexOf(root.mainTab)) + step + tabs.length) % tabs.length]
@@ -282,7 +282,7 @@ Item {
     return Designs.all(root.userDesigns).filter(function(d) { return root.favoriteIds.indexOf(d.id) !== -1 })
   }
   function matchesSearch(d, words) {
-    var hay = [d.name, d.id, d.description || ""].concat(d.tags || []).join(" ").toLowerCase()
+    var hay = [d.name, d.id, d.description || "", d.author ? "@" + d.author : ""].concat(d.tags || []).join(" ").toLowerCase()
     for (var i = 0; i < words.length; i++) if (hay.indexOf(words[i]) === -1) return false
     return true
   }
@@ -326,7 +326,7 @@ Item {
     root.service.runDoctor()
   }
 
-  readonly property bool gridTab: mainTab === "styling" || mainTab === "animation" || mainTab === "seasonal" || mainTab === "favorites"
+  readonly property bool gridTab: mainTab === "styling" || mainTab === "animation" || mainTab === "seasonal" || mainTab === "community" || mainTab === "favorites"
 
   readonly property var categories: Designs.categories()
 
@@ -374,6 +374,7 @@ Item {
     if (words.length > 0) return Designs.all(root.userDesigns).filter(function(d) { return root.matchesSearch(d, words) })
     if (mainTab === "animation") return Designs.animations(root.userDesigns)
     if (mainTab === "seasonal") return Designs.seasonal(root.userDesigns)
+    if (mainTab === "community") return Designs.community(root.userDesigns)
     if (mainTab === "favorites") return favoriteDesigns()
     return Designs.stylings(root.userDesigns)
   }
@@ -1156,7 +1157,7 @@ Item {
       // the ones switched between.
       var active = Designs.byId(root.activeDesignId, root.userDesigns)
       root.mainTab = root.isFavorite(root.activeDesignId) ? "favorites"
-        : (active && Designs.isAnimated(active) ? "animation" : "styling")
+        : Designs.navFor(active)
       if (!root.selectById(root.activeDesignId)) root.selectedIndex = 0
       root.tourStep = root.tourSeen ? -1 : 0
     } else {
@@ -1468,6 +1469,9 @@ Item {
 
   function openDesigner(design) {
     if (!design || !design.path) return
+    // The designer runs a layout's custom pieces: not for a theme's copy that
+    // was never chosen. The code editor shows it as text instead.
+    if (design.untrusted) { root.openEditor(design); return }
     root.designingDesign = design
     root.designing = true
     root.editing = false
@@ -1563,12 +1567,19 @@ Item {
       root.mainTab = "animation"
       Qt.callLater(function() { root.selectById(id) })
     }
+    // Shows where the copies went without selecting one: a design from a
+    // theme runs only once it is chosen.
+    function onThemeDesignsAdded(id) {
+      if (!root.opened) return
+      var d = Designs.byId(id, root.userDesigns)
+      if (d) root.mainTab = Designs.navFor(d)
+    }
     function onBootPreviewsVersionChanged() {
       if (root.service && !root.service.bootPreviewsRunning && !root.service.bootPreviewsPending)
         root.bootEditBusy = false
     }
     function onExploreTabRequested(tab) {
-      if (tab !== "styling" && tab !== "animation" && tab !== "seasonal" && tab !== "favorites" && tab !== "boot" && tab !== "settings") return
+      if (tab !== "styling" && tab !== "animation" && tab !== "seasonal" && tab !== "community" && tab !== "favorites" && tab !== "boot" && tab !== "settings") return
       // summon() re-runs open() even when already open, and open() resets the
       // tab — stash the request so it survives either path.
       root.requestedTab = tab
@@ -1590,7 +1601,7 @@ Item {
     root.selectionError = ""
     var how = everywhere && root.followTheme ? "all" : undefined
     if (root.service && typeof root.service.setDesign === "function") {
-      if (root.service.setDesign(id, how)) {
+      if (root.service.setDesign(id, how, true)) {
         if (dismissAfter) root.dismiss()
       } else root.selectionError = "Could not select this lock design"
       return
@@ -1797,7 +1808,7 @@ Item {
           event.accepted = true
         } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
           // Through the grid entries in the sidebar, as if clicking the next.
-          var tabs = ["styling", "animation", "seasonal", "favorites"]
+          var tabs = ["styling", "animation", "seasonal", "community", "favorites"]
           var step = event.key === Qt.Key_Backtab ? tabs.length - 1 : 1
           root.mainTab = tabs[(Math.max(0, tabs.indexOf(root.mainTab)) + step) % tabs.length]
           event.accepted = true
@@ -1869,7 +1880,10 @@ Item {
               font.letterSpacing: 2
             }
           }
+          Row {
+          spacing: Style.space(12)
           Text {
+            anchors.verticalCenter: parent.verticalCenter
             text: {
               if (root.wallpaperBroken) return root.tr("Wallpaper failed to load")
                 + (root.wallpaperIsWebp ? " — " + root.tr("WebP needs %1, then %2").arg("sudo pacman -S qt6-imageformats").arg("omarchy restart shell") : "")
@@ -1884,6 +1898,7 @@ Item {
               if (root.mainTab === "favorites") return root.tr("%1 starred with F").arg(root.designs.length)
               if (root.mainTab === "animation") return root.tr("%1 animated lock screens").arg(Designs.animations(root.userDesigns).length)
               if (root.mainTab === "seasonal") return root.tr("%1 seasonal lock screens").arg(Designs.seasonal(root.userDesigns).length) + " · " + root.tr("In their own colors")
+              if (root.mainTab === "community") return root.tr("%1 community lock screens").arg(Designs.community(root.userDesigns).length) + " · " + root.tr("Reviewed before they ship")
               if (root.mainTab === "editor") return root.bootEditing.length > 0 ? root.tr("Editing %1").arg(root.bootEditing) : root.tr("Make a matching lock screen and boot screen")
               return (root.mainTab === "styling" ? root.tr("%1 lock screen stylings").arg(Designs.stylings(root.userDesigns).length) + " · " : "") + root.currentThemeName + " · " + root.tr("Follows your theme")
             }
@@ -1891,6 +1906,34 @@ Item {
             color: root.wallpaperBroken ? root.danger : root.muted
             font.family: root.fontFamily
             font.pixelSize: Style.font.bodySmall
+          }
+          // The way in for a design of your own: always there on the Community
+          // tab, so it does not go away once the tab has designs in it.
+          Rectangle {
+            visible: root.mainTab === "community" && root.searchText.trim().length === 0
+            anchors.verticalCenter: parent.verticalCenter
+            width: makeOwnLabel.implicitWidth + Style.space(16)
+            height: makeOwnLabel.implicitHeight + Style.space(6)
+            color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, makeOwnArea.containsMouse ? 0.28 : 0.14)
+            border.width: 1
+            border.color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.6)
+            Text {
+              id: makeOwnLabel
+              anchors.centerIn: parent
+              text: "+ " + root.tr("Make your own design") + "  \u2197"
+              textFormat: Text.PlainText
+              color: root.foreground
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.caption
+            }
+            MouseArea {
+              id: makeOwnArea
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: Qt.openUrlExternally(Designs.COMMUNITY_GUIDE)
+            }
+          }
           }
         }
 
@@ -3908,6 +3951,7 @@ Item {
               { id: "styling", name: "Styling", count: Designs.stylings(root.userDesigns).length },
               { id: "animation", name: "Animation", count: Designs.animations(root.userDesigns).length },
               { id: "seasonal", name: "Seasonal", count: Designs.seasonal(root.userDesigns).length },
+              { id: "community", name: "Community", count: Designs.community(root.userDesigns).length },
               { id: "favorites", name: "Favorites", count: root.favoriteDesigns().length },
               { id: "boot", name: "Boot screen", count: 0 },
               { id: "settings", name: "Settings", count: 0 }
@@ -3970,6 +4014,66 @@ Item {
               hoverEnabled: true
               onClicked: root.mainTab = navItem.modelData.id
             }
+          }
+        }
+      }
+
+      // The lock screens that came with the theme, while there are any you do
+      // not have. They are someone else's code, so the first click says so and
+      // the second one adds them.
+      Text {
+        visible: themeDesignsBtn.visible && themeDesignsBtn.confirming
+        anchors.left: themeDesignsBtn.left
+        anchors.right: themeDesignsBtn.right
+        anchors.bottom: themeDesignsBtn.top
+        anchors.bottomMargin: Style.space(6)
+        text: root.tr("They run as code on your lock screen. Add them only if you trust the theme.")
+        textFormat: Text.PlainText
+        wrapMode: Text.WordWrap
+        color: root.foreground
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.caption
+      }
+      Rectangle {
+        id: themeDesignsBtn
+        readonly property int count: root.service && root.service.themeDesignFiles ? root.service.themeDesignFiles.length : 0
+        property bool confirming: false
+        visible: count > 0
+        onCountChanged: confirming = false
+        anchors.left: parent.left
+        anchors.leftMargin: card.contentLeftInset
+        anchors.bottom: newDesignBtn.top
+        anchors.bottomMargin: Style.space(8)
+        width: root.sidebarW
+        height: Style.space(34)
+        color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, themeDesignsArea.containsMouse ? 0.08 : 0.0)
+        border.width: 1
+        border.color: themeDesignsBtn.confirming ? root.accent : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.3)
+        Behavior on color { ColorAnimation { duration: 100 } }
+
+        Text {
+          anchors.centerIn: parent
+          text: themeDesignsBtn.confirming ? root.tr("Sure?") : "+ " + root.tr("From your theme") + " (" + themeDesignsBtn.count + ")"
+          textFormat: Text.PlainText
+          color: themeDesignsArea.containsMouse || themeDesignsBtn.confirming ? Commons.Color.menu.text : root.muted
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+        }
+
+        Timer {
+          interval: 8000
+          running: themeDesignsBtn.confirming
+          onTriggered: themeDesignsBtn.confirming = false
+        }
+
+        MouseArea {
+          id: themeDesignsArea
+          anchors.fill: parent
+          hoverEnabled: true
+          onClicked: {
+            if (!themeDesignsBtn.confirming) { themeDesignsBtn.confirming = true; return }
+            themeDesignsBtn.confirming = false
+            root.service.addThemeDesigns()
           }
         }
       }
@@ -4257,8 +4361,10 @@ Item {
         }
       }
 
-      // What an empty grid means: nothing starred yet, or no match.
+      // What an empty grid means: nothing starred yet, no community design
+      // merged yet, or no match.
       Text {
+        id: emptyGridNote
         visible: root.gridTab && root.designs.length === 0
         anchors.centerIn: grid
         width: Math.min(grid.width, Style.space(420))
@@ -4267,12 +4373,13 @@ Item {
         textFormat: Text.PlainText
         text: root.searchText.trim().length > 0
               ? root.tr("No design matches “%1”. Esc clears the search.").arg(root.searchText.trim())
-              : root.tr("Nothing starred yet. Press F on a design, or click the star on its card, to keep it here.")
+              : root.mainTab === "community"
+                ? root.tr("No community designs yet. Made one you like? Send it in as a pull request and it can show up here for everyone.")
+                : root.tr("Nothing starred yet. Press F on a design, or click the star on its card, to keep it here.")
         color: root.muted
         font.family: root.fontFamily
         font.pixelSize: Style.font.bodySmall
       }
-
       GridView {
         id: grid
         visible: root.gridTab
@@ -4598,7 +4705,10 @@ Item {
             }
             Text {
               width: parent.width
-              text: cell.modelData.description + (cell.modelData.credit ? "  ·  " + root.tr("Clip by %1").arg(cell.modelData.credit) : "")
+              // A community design's author goes first: the line is cut to fit
+              // the card, and the credit must not be what gets cut.
+              text: (cell.modelData.author ? root.tr("by %1").arg("@" + cell.modelData.author) + "  ·  " : "")
+                    + cell.modelData.description + (cell.modelData.credit ? "  ·  " + root.tr("Clip by %1").arg(cell.modelData.credit) : "")
               textFormat: Text.PlainText
               color: root.muted
               font.family: root.fontFamily

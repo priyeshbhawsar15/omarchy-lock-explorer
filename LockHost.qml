@@ -98,6 +98,12 @@ Item {
   }
   readonly property bool isUserDesign: design && design.path ? true : false
   readonly property string userLocalPath: isUserDesign ? decodeURIComponent(String(design.path).replace(/^file:\/\//, "")) : ""
+  // A design copied from a theme and not chosen yet: its code is not run,
+  // here or in any preview. Classic stands in, with a note saying why.
+  readonly property bool untrusted: isUserDesign && (design.untrusted === true || markedFile)
+  // The open file starts with the theme mark (rebuildUser).
+  property bool markedFile: false
+  onUntrustedChanged: if (untrusted) { if (!markedFile) rebuildUser() } else if (isUserDesign && !userItem) { designFallback = false; userFile.reload() }
   property Item userItem: null
   readonly property Item item: userItem !== null ? userItem : loader.item
   readonly property bool ready: item !== null
@@ -310,11 +316,23 @@ Item {
   function rebuildUser() {
     if (userItem) { userItem.destroy(); userItem = null }
     if (!isUserDesign) return
+    // The list's flag, not markedFile: the text below is what clears that.
+    if (design.untrusted === true) { loadError = ""; designFallback = true; return }
     try {
-      var obj = Qt.createQmlObject(userFile.text(), userContainer, design.path)
+      // Checked on the text itself too, so a list that lost the flag still
+      // cannot run a design copied from a theme that was never chosen.
+      var source = userFile.text()
+      if (source.split("\n", 1)[0].replace(/\r$/, "") === Designs.THEME_MARK) {
+        loadError = ""
+        designFallback = true
+        markedFile = true
+        return
+      }
+      var obj = Qt.createQmlObject(source, userContainer, design.path)
       obj.anchors.fill = userContainer
       attach(obj)
       userItem = obj
+      markedFile = false
       loadError = ""
       designFallback = false
       if (inputEnabled) Qt.callLater(forcePasswordFocus)
@@ -330,6 +348,7 @@ Item {
   }
 
   onIsUserDesignChanged: if (!isUserDesign && userItem) { userItem.destroy(); userItem = null }
+  onUserLocalPathChanged: markedFile = false
 
   Connections {
     target: host.item
@@ -347,6 +366,27 @@ Item {
     function onCapsProbeRequested() { host.capsProbeRequested() }
     function onLayoutSwitchRequested() { host.layoutSwitchRequested() }
     function onStillRequested() { if (host.holdStill) { stillFrame.scheduleUpdate(); host.stillReady = true } }
+  }
+
+  // Says why Classic is showing in place of a design copied from a theme.
+  Rectangle {
+    visible: host.untrusted && host.ready
+    z: 10
+    anchors.horizontalCenter: parent.horizontalCenter
+    anchors.top: parent.top
+    anchors.topMargin: Math.round(parent.height * 0.06)
+    width: untrustedNote.implicitWidth + 32
+    height: untrustedNote.implicitHeight + 16
+    radius: 4
+    color: Qt.rgba(0, 0, 0, 0.7)
+    Text {
+      id: untrustedNote
+      anchors.centerIn: parent
+      text: host.item && typeof host.item.tr === "function" ? host.item.tr("From your theme. Its code runs once you choose it.") : "From your theme. Its code runs once you choose it."
+      textFormat: Text.PlainText
+      color: "white"
+      font.pixelSize: Math.max(12, Math.round(host.height * 0.022))
+    }
   }
 
   // Last line of defense: if nothing rendered at all — the design AND the

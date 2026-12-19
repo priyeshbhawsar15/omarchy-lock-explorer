@@ -13,6 +13,7 @@ var CATEGORIES = [
   { id: "motion", name: "Motion" },
   { id: "reactive", name: "Reactive" },
   { id: "seasonal", name: "Seasonal" },
+  { id: "community", name: "Community" },
   { id: "custom", name: "Custom" }
 ]
 
@@ -23,6 +24,7 @@ var DESIGNS = [
   { id: "zen", file: "Zen.qml", name: "Zen", description: "No input box, just type", tags: ["minimal"] },
   { id: "split", file: "Split.qml", name: "Split", description: "Wallpaper left, sign-in panel right", tags: ["cards"] },
   { id: "terminal", file: "Terminal.qml", name: "Terminal", description: "TTY style login prompt", tags: ["dark", "fun"], boot: true, bootKind: "styling" },
+  { id: "bluescreen", file: "BlueScreen.qml", name: "Blue Screen", description: "Something went wrong, and only your password can fix it", tags: ["fun", "type"] },
   { id: "ring", file: "Ring.qml", name: "Ring", description: "Progress ring around the clock fills as you type", tags: ["clock", "minimal"] },
   { id: "poster", file: "Poster.qml", name: "Poster", description: "Huge stacked hours and minutes", tags: ["type"] },
   { id: "dock", file: "Dock.qml", name: "Dock", description: "Everything in a slim bar at the bottom", tags: ["minimal"] },
@@ -88,6 +90,27 @@ var DESIGNS = [
   { id: "snowglobe", file: "SnowGlobe.qml", name: "Snow Globe", description: "The time inside a snow globe that every key gives a shake", tags: ["seasonal", "clock", "reactive"], anim: true },
 ]
 
+// Community designs: made by people outside the project, submitted as pull
+// requests and reviewed before they are merged (see COMMUNITY.md). They live
+// in designs/ like the rest and are listed under the Community nav. Every
+// entry has the "community" tag, an author (a GitHub login, without the @)
+// and the number of the pull request that brought it in, which
+// tests/community.test.cjs checks.
+//
+//   { id: "wordclock", file: "WordClock.qml", name: "Word Clock",
+//     description: "The time spelled out in words", tags: ["community", "clock", "type"],
+//     author: "someone", pr: 123 },
+var COMMUNITY = [
+  { id: "wordclock", file: "WordClock.qml", name: "Word Clock", description: "A grid of letters lights up the time in words, with four dots for the minutes", tags: ["community", "clock", "type"], author: "jgarza9788", pr: 80, anim: true },
+  { id: "clockwall", file: "ClockWall.qml", name: "Clock Wall", description: "24 little clocks whose hands line up to draw the time", tags: ["community", "clock", "fun"], author: "jgarza9788", pr: 80, anim: true },
+  { id: "ringwordclock", file: "RingWordClock.qml", name: "Ring Word Clock", description: "Hours, minutes and seconds on turning rings that line up as a sentence", tags: ["community", "clock"], author: "jgarza9788", pr: 80, anim: true },
+  { id: "solclock", file: "SolClock.qml", name: "SolClock", description: "The time over rings centred on a sun that circles the screen once a day", tags: ["community", "clock", "dark"], author: "jgarza9788", pr: 80, anim: true, reviewed: ["shaders"] },
+  { id: "mazeclock", file: "MazeClock.qml", name: "Maze Clock", description: "A maze builds itself and then solves itself around the time", tags: ["community", "clock", "fun"], author: "jgarza9788", pr: 80, anim: true },
+  { id: "lightspeed", file: "Lightspeed.qml", name: "Lightspeed", description: "Stars stretch into streaks as you type", tags: ["community", "reactive", "dark", "fun"], author: "jgarza9788", pr: 80, anim: true, reviewed: ["shaders"] },
+  { id: "waves", file: "Waves.qml", name: "Waves", description: "Slow silk ribbons in your theme colors that swell as you type", tags: ["community", "dark", "reactive"], author: "jgarza9788", pr: 80, anim: true, reviewed: ["shaders"] },
+]
+DESIGNS = DESIGNS.concat(COMMUNITY)
+
 // Not listed in the explorer, used for monitors without input.
 var HIDDEN = [
   { id: "companion", file: "Companion.qml", name: "Companion", description: "Clock only, for secondary monitors", tags: [] }
@@ -103,9 +126,22 @@ function all(user) { return DESIGNS.concat(user || []) }
 // sitting among the rest.
 function isAnimated(d) { return !!(d && (d.anim === true || d.clip === true)) }
 function isSeasonal(d) { return !!(d && (d.tags || []).indexOf("seasonal") !== -1) }
-function stylings(user) { return all(user).filter(function(d) { return !isAnimated(d) && !isSeasonal(d) }) }
-function animations(user) { return all(user).filter(function(d) { return isAnimated(d) && !isSeasonal(d) }) }
-function seasonal(user) { return all(user).filter(function(d) { return isSeasonal(d) }) }
+// A community design sits under Community only, seasonal or animated or not.
+function isCommunity(d) { return !!(d && (d.tags || []).indexOf("community") !== -1) }
+function stylings(user) { return all(user).filter(function(d) { return !isAnimated(d) && !isSeasonal(d) && !isCommunity(d) }) }
+function animations(user) { return all(user).filter(function(d) { return isAnimated(d) && !isSeasonal(d) && !isCommunity(d) }) }
+function seasonal(user) { return all(user).filter(function(d) { return isSeasonal(d) && !isCommunity(d) }) }
+function community(user) { return all(user).filter(function(d) { return isCommunity(d) }) }
+
+// The nav a design is listed under, for opening the explorer on it.
+function navFor(d) {
+  if (isCommunity(d)) return "community"
+  if (isSeasonal(d)) return "seasonal"
+  return isAnimated(d) ? "animation" : "styling"
+}
+
+// Where people find out how to send in a design of their own.
+var COMMUNITY_GUIDE = "https://github.com/SirJul1337/omarchy-lock-explorer/blob/main/COMMUNITY.md"
 
 function categories() { return CATEGORIES }
 
@@ -135,6 +171,10 @@ function indexOf(id, user) {
 function resolve(id, user) {
   return byId(id, user) || byId(DEFAULT_ID) || DESIGNS[0]
 }
+
+// First line of a design copied from a theme until it is chosen
+// (extras/theme-designs.sh). LockHost never runs a file that starts with it.
+var THEME_MARK = "// lock-explorer: from a theme, not run until chosen"
 
 function fromUserFile(path) {
   var name = String(path).split("/").pop().replace(/\.qml$/, "")

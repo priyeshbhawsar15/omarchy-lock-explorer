@@ -115,6 +115,7 @@ Colors and fonts follow your Omarchy theme.
 - **Multi-monitor aware**, with a clock-only screen on the others, and a 12-hour clock option
 - **In your language**, with reduce motion, a larger size and wallpaper blur and dim for every design
 - **Search and favorites** in the explorer, and a built-in check for anything missing from an install
+- **Community designs** made by other Omarchy users, reviewed before they ship, and [yours can be one of them](COMMUNITY.md)
 
 ## Install
 
@@ -142,6 +143,7 @@ omarchy-shell lock explore
 <tr><td align="center"><img src="media/designs/core.jpg" width="200" alt="Core"><br><sub>Core</sub></td><td align="center"><img src="media/designs/panel.jpg" width="200" alt="Panel"><br><sub>Panel</sub></td><td align="center"><img src="media/designs/statusline.jpg" width="200" alt="Statusline"><br><sub>Statusline</sub></td><td align="center"><img src="media/designs/blueprint.jpg" width="200" alt="Blueprint"><br><sub>Blueprint</sub></td></tr>
 <tr><td align="center"><img src="media/designs/ghosts.jpg" width="200" alt="Ghosts"><br><sub>Ghosts</sub></td><td align="center"><img src="media/designs/cobweb.jpg" width="200" alt="Cobweb"><br><sub>Cobweb</sub></td><td align="center"><img src="media/designs/receipt.jpg" width="200" alt="Receipt"><br><sub>Receipt</sub></td><td align="center"><img src="media/designs/metro.jpg" width="200" alt="Metro"><br><sub>Metro</sub></td></tr>
 <tr><td align="center"><img src="media/designs/seismograph.jpg" width="200" alt="Seismograph"><br><sub>Seismograph</sub></td><td align="center"><img src="media/designs/snowfall.jpg" width="200" alt="Snowfall"><br><sub>Snowfall</sub></td><td align="center"><img src="media/designs/fairylights.jpg" width="200" alt="Fairy Lights"><br><sub>Fairy Lights</sub></td><td align="center"><img src="media/designs/snowglobe.jpg" width="200" alt="Snow Globe"><br><sub>Snow Globe</sub></td></tr>
+<tr><td align="center"><img src="media/designs/bluescreen.jpg" width="200" alt="Blue Screen"><br><sub>Blue Screen</sub></td></tr>
 </table>
 
 Weather fetches from wttr.in (same location as the bar widget), Music reads MPRIS players, System shows uptime, memory, load and battery.
@@ -162,6 +164,23 @@ Every password field has an eye button to show what you typed (Ctrl+E does the s
 
 Show off the one you ended up with, or one you built, in [Show your lock screen](https://github.com/SirJul1337/omarchy-lock-explorer/discussions/32).
 
+### Community designs
+
+The **Community** tab in the explorer and the side panel holds lock screens made by people who use
+Omarchy, sent in as pull requests. Every one is read line by line and used as a real lock screen by
+a maintainer before it is merged, and ships with the plugin like the designs above, with its
+author's name on the card. Search finds them by name, tag or `@author`.
+
+<table>
+<tr><td align="center"><img src="media/designs/wordclock.jpg" width="200" alt="Word Clock"><br><sub>Word Clock by <a href="https://github.com/jgarza9788">@jgarza9788</a></sub></td><td align="center"><img src="media/designs/clockwall.jpg" width="200" alt="Clock Wall"><br><sub>Clock Wall by <a href="https://github.com/jgarza9788">@jgarza9788</a></sub></td><td align="center"><img src="media/designs/ringwordclock.jpg" width="200" alt="Ring Word Clock"><br><sub>Ring Word Clock by <a href="https://github.com/jgarza9788">@jgarza9788</a></sub></td><td align="center"><img src="media/designs/solclock.jpg" width="200" alt="SolClock"><br><sub>SolClock by <a href="https://github.com/jgarza9788">@jgarza9788</a></sub></td></tr>
+<tr><td align="center"><img src="media/designs/mazeclock.jpg" width="200" alt="Maze Clock"><br><sub>Maze Clock by <a href="https://github.com/jgarza9788">@jgarza9788</a></sub></td><td align="center"><img src="media/designs/lightspeed.jpg" width="200" alt="Lightspeed"><br><sub>Lightspeed by <a href="https://github.com/jgarza9788">@jgarza9788</a></sub></td><td align="center"><img src="media/designs/waves.jpg" width="200" alt="Waves"><br><sub>Waves by <a href="https://github.com/jgarza9788">@jgarza9788</a></sub></td></tr>
+</table>
+
+Built something in the designer you would like others to have? [COMMUNITY.md](COMMUNITY.md) walks
+through sending it in, from copying the file into `designs/` to the pull request. No code yet, only
+an idea? File it as a [design idea](https://github.com/SirJul1337/omarchy-lock-explorer/issues/new?template=design-idea.yml)
+for someone to build.
+
 ## Install details
 
 The shell loads this service a moment before it unloads the stock one, and the `lock` IPC target
@@ -180,7 +199,7 @@ omarchy-shell lock explore
 
 On a new install this opens the side panel: the selected design drawn live at the top, Lock now
 and a full screen preview under it, then search and the designs as a list under Favorites,
-Styling and Animation. Up and Down (or J K) move through the list and the preview follows, Enter
+Styling, Animation, Seasonal and Community. Up and Down (or J K) move through the list and the preview follows, Enter
 makes the selected design the lock screen and keeps the panel up, Left and Right (or Tab) change
 tab, `F` stars, `/` searches, and Esc closes. `O`, or the button at the bottom, opens the full
 explorer on the same design; `O` there goes back to the panel.
@@ -195,14 +214,14 @@ right section, and `omarchy bar move lock-explorer` moves it. *Opens as*, in the
 the two `omarchy-shell lock explore` opens first. An install from before the side panel keeps opening the full explorer. `omarchy-shell lock
 explorePanel` and `exploreFull` open one or the other whatever the setting says.
 
-In the full explorer: arrows (or H J K L) to browse, Tab to go through Styling, Animation, Seasonal and Favorites, Space for full-size preview, Enter to select, Esc to close. Scroll with the mouse wheel or PageUp/PageDown. `U` opens Settings, and `B` the boot screen. `?` lists every key the explorer takes.
+In the full explorer: arrows (or H J K L) to browse, Tab to go through Styling, Animation, Seasonal, Community and Favorites, Space for full-size preview, Enter to select, Esc to close. Scroll with the mouse wheel or PageUp/PageDown. `U` opens Settings, and `B` the boot screen. `?` lists every key the explorer takes.
 
 Settings is one page in sections -- Unlock, Look, Password field, Screen and power, Sign-in and
 security, System -- with a line of help under every choice. It scrolls with the mouse wheel, the
 arrow keys, PageUp/PageDown and Home/End.
 
-`/` (or Ctrl+F, or a click on the field in the header) searches every design by name, description
-and tag, across Styling and Animation at once; Enter or Down goes back to the grid with the matches
+`/` (or Ctrl+F, or a click on the field in the header) searches every design by name, description,
+tag and, for community designs, `@author`, across every tab at once; Enter or Down goes back to the grid with the matches
 kept, Esc clears them. `F` stars the selected design, or click the star on its card, and starred
 designs are listed under Favorites in the sidebar. They are saved on the plugin entry as
 `favorites`; `omarchy-shell lock toggleFavorite zen` and `omarchy-shell lock favorites` do the same
@@ -214,9 +233,20 @@ the user — Greeting Card, Split, Dock, Poster, Sheet, Island and Profile — u
 to your initial when there is none.
 
 With a fingerprint reader enrolled the lock screen listens for it as soon as it comes up, and
-with face unlock set up (`pam_facelock`, the `omarchy-lock-face` PAM config with a model
-enrolled) pressing Enter on an empty password field starts a face check, the same as the stock
-lock. The password field shows an icon for each one that is available.
+with face unlock set up (the `omarchy-lock-face` PAM config loading `pam_facelock` with a model
+enrolled, or `pam_glance` with a Glance enrollment) pressing Enter on an empty password field
+starts a face check, the same as the stock lock. The password field shows an icon for each one
+that is available.
+
+Glance's own `glancectl setup-pam` adds its module to the password service, not to
+`omarchy-lock-face`, so create `/etc/pam.d/omarchy-lock-face` for it yourself:
+
+```pam
+#%PAM-1.0
+auth       sufficient                  pam_glance.so
+auth       required                    pam_deny.so
+account    include                     system-local-login
+```
 
 **When the camera looks** is yours to set, under *Face unlock starts* in Settings:
 
@@ -671,6 +701,19 @@ omarchy-shell lock rescanDesigns        # pick up files added by hand
 Keep the `import "../plugins/io.github.sirjul1337.lock-explorer/designs"` line, that is where
 `DesignBase`, `PasswordField`, `LockInput`, `Wallpaper` and `Avatar` come from.
 
+A theme can bring lock screens of its own: `.qml` files in a `lock-designs` folder in the theme's
+repository. With such a theme on, the explorer sidebar shows "+ From your theme", which copies them
+to `~/.config/omarchy/lock-designs/` after asking once more. Nothing from a theme is copied before
+that, and a file of the same name you already have is left as it is. A copy is not run, not even in
+a preview, until you choose it as your lock screen: until then Classic stands in for it, and the
+copy's first line marks it. From the command line:
+
+```sh
+omarchy-shell lock addThemeDesigns
+```
+
+With "Design follows the theme" on in Settings, the design you pick then comes and goes with that theme.
+
 Your own video works as an unlock clip too: "+ New clip" in the explorer sidebar (or
 `omarchy-shell lock newClipDesign`) opens the file picker, copies the video to
 `~/.config/omarchy/lock-videos/` and writes a one-line design for it, which shows up under
@@ -694,7 +737,7 @@ omarchy-shell lock setClipWallpaper true
 clip alike.
 
 To add a design to the plugin itself, copy one of the files in `designs/`, add it to
-`Designs.js`, run `omarchy restart shell`.
+`Designs.js`, run `omarchy restart shell`. To send one in for everyone, see [COMMUNITY.md](COMMUNITY.md).
 
 A design is a `DesignBase` item. It gets `passwordText`, `failureMessage`, `failedAttempts`,
 `authenticatingPassword`, `fingerprintConfigured`, `faceConfigured`, `fido2Configured`,

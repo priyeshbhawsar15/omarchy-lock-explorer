@@ -1,30 +1,38 @@
 #!/bin/bash
-# Check whether facelock face auth is configured.
-# The CLI "facelock list" requires root, but face auth via PAM
-# uses the daemon directly — so we check the prerequisites instead.
+# Check whether face auth is configured for the omarchy-lock-face PAM service.
+# Two backends are recognised, by the module the service loads:
+#   - facelock (pam_facelock.so): its CLI "facelock list" requires root, but
+#     face auth via PAM uses the daemon directly, so the prerequisites are
+#     checked instead.
+#   - Glance (pam_glance.so): the module asks the user's glanced daemon, which
+#     keeps its encrypted enrollment in the user's data directory.
+# One that is ready is enough: the service may name both.
 
 FACE_PAM="/etc/pam.d/omarchy-lock-face"
-PAM_MODULE="/usr/lib/security/pam_facelock.so"
+MODULE_DIR="/usr/lib/security"
+FACELOCK_MODELS="/var/lib/facelock/models"
 
-# 1. PAM config must exist with pam_facelock.so
-if [[ ! -f "$FACE_PAM" ]]; then
-  echo no
-  exit 0
-fi
+# The service loads the module on a line that is not commented out, and the
+# module is installed.
+loads() {
+  grep -q "^[^#]*$1" "$FACE_PAM" 2>/dev/null && [[ -f "$MODULE_DIR/$1" ]]
+}
 
-if ! grep -q "pam_facelock.so" "$FACE_PAM" 2>/dev/null; then
-  echo no
-  exit 0
-fi
+# facelock: at least one model enrolled (.onnx files)
+facelock_ready() {
+  loads pam_facelock.so && compgen -G "$FACELOCK_MODELS/*.onnx" > /dev/null 2>&1
+}
 
-# 2. PAM module must be present
-if [[ ! -f "$PAM_MODULE" ]]; then
-  echo no
-  exit 0
-fi
+# Glance: an enrollment store for this user
+glance_ready() {
+  local home data
+  loads pam_glance.so || return 1
+  home=$(getent passwd "$(id -u)" | cut -d: -f6)
+  data=${XDG_DATA_HOME:-$home/.local/share}
+  [[ -s "$data/glance/enrollment.bin" ]]
+}
 
-# 3. At least one model enrolled — check the models dir for .onnx files
-if [[ -d /var/lib/facelock/models ]] && compgen -G "/var/lib/facelock/models/*.onnx" > /dev/null 2>&1; then
+if facelock_ready || glance_ready; then
   echo yes
 else
   echo no
